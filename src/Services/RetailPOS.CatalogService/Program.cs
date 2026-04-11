@@ -10,8 +10,10 @@ using RetailPOS.CatalogService.Application.Interfaces;
 using RetailPOS.CatalogService.Application.Services;
 using RetailPOS.CatalogService.Application.Validators;
 using RetailPOS.CatalogService.Infrastructure.Data;
+using RetailPOS.CatalogService.Infrastructure.Messaging;
 using RetailPOS.CatalogService.Infrastructure.Repositories;
 using RetailPOS.Shared.Middleware;
+using RetailPOS.Shared.Messaging.RabbitMq;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -67,9 +69,12 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 builder.Services.AddHealthChecks().AddDbContextCheck<CatalogDbContext>("catalog-db");
+builder.Services.AddRabbitMQ(builder.Configuration);
+builder.Services.AddHostedService<LowStockRabbitMQConsumerService>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IPromotionService, PromotionService>();
 builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<ILowStockService, LowStockService>();
 
 var app = builder.Build();
 

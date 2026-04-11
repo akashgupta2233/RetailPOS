@@ -9,6 +9,7 @@ public interface IProductRepository
     Task<Product?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken = default);
     Task<Product?> GetBySKUAsync(string sku, CancellationToken cancellationToken = default);
     Task<Product?> GetByIdWithDetailsAsync(int id, CancellationToken cancellationToken = default);
+    Task<Product?> GetByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default);
     Task<PagedResult<Product>> SearchAsync(ProductSearchDto dto, CancellationToken cancellationToken = default);
     Task<PagedResult<Product>> GetPagedAsync(ProductFilterDto dto, CancellationToken cancellationToken = default);
     Task<bool> ExistsSKUAsync(string sku, int? excludeId, CancellationToken cancellationToken = default);

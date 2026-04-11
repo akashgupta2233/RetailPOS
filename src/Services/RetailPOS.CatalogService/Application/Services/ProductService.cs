@@ -158,7 +158,7 @@ public class ProductService(IProductRepository repository) : IProductService
             product.Tax.TaxRate,
             product.Tax.IsTaxInclusive,
             0,
-            false,
+            product.IsLowStockAlerted,
             product.ImageUrl);
 
     private static ProductDto MapProduct(Product product)

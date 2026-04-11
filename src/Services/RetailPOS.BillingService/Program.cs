@@ -9,6 +9,7 @@ using RetailPOS.BillingService.Application.Interfaces;
 using RetailPOS.BillingService.Application.Services;
 using RetailPOS.BillingService.Infrastructure.Data;
 using RetailPOS.BillingService.Infrastructure.Repositories;
+using RetailPOS.Shared.Messaging.RabbitMq;
 using RetailPOS.Shared.Middleware;
 using Serilog;
 
@@ -66,6 +67,7 @@ builder.Services.AddHttpClient<IProductLookupClient, ProductLookupClient>(client
     client.BaseAddress = new Uri(builder.Configuration["Services:CatalogBaseUrl"]!));
 builder.Services.AddHttpClient<IInventoryClient, InventoryClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Services:AdminBaseUrl"]!));
+builder.Services.AddRabbitMQ(builder.Configuration);
 builder.Services.AddScoped<IBillRepository, BillRepository>();
 builder.Services.AddScoped<IBillingService, BillingService>();
 builder.Services.AddScoped<IReturnService, ReturnService>();

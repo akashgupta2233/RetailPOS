@@ -18,6 +18,9 @@ public class ProductRepository(CatalogDbContext dbContext) : IProductRepository
     public async Task<Product?> GetByIdWithDetailsAsync(int id, CancellationToken cancellationToken = default)
         => await Query().FirstOrDefaultAsync(x => x.ProductId == id, cancellationToken);
 
+    public async Task<Product?> GetByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default)
+        => await Query().FirstOrDefaultAsync(x => x.ExternalId == externalId, cancellationToken);
+
     public async Task<PagedResult<Product>> SearchAsync(ProductSearchDto dto, CancellationToken cancellationToken = default)
     {
         var query = Query().Where(x => x.IsActive);

@@ -21,5 +21,6 @@
     <PackageReference Include="Serilog.Sinks.Console" />
     <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="Swashbuckle.AspNetCore" />
+    <PackageReference Include="RabbitMQ.Client" />
   </ItemGroup>
 </Project>

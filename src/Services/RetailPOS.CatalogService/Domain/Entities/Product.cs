@@ -1,3 +1,4 @@
+using System;
 using RetailPOS.Shared.Constants;
 using RetailPOS.Shared.Exceptions;
 
@@ -6,6 +7,7 @@ namespace RetailPOS.CatalogService.Domain.Entities;
 public class Product
 {
     public int ProductId { get; set; }
+    public Guid ExternalId { get; set; } = Guid.NewGuid();
     public string SKU { get; set; } = string.Empty;
     public string? Barcode { get; set; }
     public string ProductName { get; set; } = string.Empty;
@@ -19,6 +21,7 @@ public class Product
     public bool IsWeighable { get; set; }
     public string? ImageUrl { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool IsLowStockAlerted { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 

@@ -18,8 +18,11 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(x => x.SellingPrice).HasColumnType("decimal(18,2)");
         builder.Property(x => x.CostPrice).HasColumnType("decimal(18,2)");
         builder.Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        builder.Property(x => x.ExternalId).IsRequired();
+        builder.Property(x => x.IsLowStockAlerted).HasDefaultValue(false);
         builder.HasIndex(x => x.SKU).IsUnique();
         builder.HasIndex(x => x.Barcode).IsUnique().HasFilter("[Barcode] IS NOT NULL");
+        builder.HasIndex(x => x.ExternalId).IsUnique();
         builder.HasIndex(x => x.CategoryId);
         builder.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Tax).WithMany().HasForeignKey(x => x.TaxId).OnDelete(DeleteBehavior.Restrict);

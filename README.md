@@ -55,6 +55,49 @@ Start these in separate terminals:
 5. `dotnet run --project src/Gateway/RetailPOS.Gateway`
 6. In the frontend: `npm install` then `npm start`
 
+## RabbitMQ configuration
+
+All services now read a shared `RabbitMQ` section that supplies the broker host, credentials, and exchange name so the shared helpers can reuse a single connection manager. Each `appsettings.json` now contains:
+
+```json
+{
+  "RabbitMQ": {
+    "HostName": "localhost",
+    "UserName": "guest",
+    "Password": "guest",
+    "Port": 5672,
+    "Exchange": "retailpos.events"
+  }
+}
+```
+
+`RabbitMQSettings` (in `src/Shared/RetailPOS.Shared/Messaging/RabbitMQ/RabbitMQSettings.cs`) mirrors that section, and every service calls `builder.Services.AddRabbitMQ(builder.Configuration)` so the section is bound via `IOptions<RabbitMQSettings>` before the shared `IRabbitMQConnectionManager`/`IRabbitMQPublisher` are registered. Consumers obtain the same strongly typed settings through dependency injection.
+
+## Event flow after RabbitMQ integration
+
+Visualized from billing through admin to catalog:
+
+```
+Billing Service
+  └─ Publish `BillCreatedEvent` (line items + totals)
+        • Exchange: `retailpos.events`
+        • Routing key: `billing.bill.created`
+        • Queue: `admin.inventory.queue`
+
+Admin Service (RabbitMQConsumerService)
+  └─ Consumes `admin.inventory.queue`
+        • Deserializes `BillCreatedEvent`
+        • Calls `InventoryService.DeductStockAsync`
+        • If quantities drop below reorder levels, optionally publish `LowStockTriggeredEvent` on the same exchange/routing key `inventory.low-stock.triggered`
+
+Catalog Service (LowStockRabbitMQConsumerService)
+  └─ Queue: `catalog.lowstock.queue` bound to `retailpos.events` / `inventory.low-stock.triggered`
+        • Deserializes `LowStockTriggeredEvent`
+        • Updates Product metadata (`IsLowStockAlerted`, etc.) via `LowStockService`
+```
+
+Each consumer/service shares the same RabbitMQ settings and exchanges so the routing, queue declarations, and publishers stay consistent across the flow.
+
 ## Important Notes
 
 - The machine here has `.NET 10 SDK`, so the solution is scaffolded on `net10.0` even though the design targets .NET 8. If you want, I can do a cleanup pass next to downgrade every project to `net8.0` after you confirm the .NET 8 SDK is installed on your PC.

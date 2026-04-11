@@ -7,8 +7,10 @@ using Microsoft.OpenApi;
 using RetailPOS.AdminService.Application.Interfaces;
 using RetailPOS.AdminService.Application.Services;
 using RetailPOS.AdminService.Infrastructure.Data;
+using RetailPOS.AdminService.Infrastructure.Messaging;
 using RetailPOS.AdminService.Infrastructure.Repositories;
 using RetailPOS.Shared.Middleware;
+using RetailPOS.Shared.Messaging.RabbitMq;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -63,6 +65,8 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 builder.Services.AddHealthChecks().AddDbContextCheck<AdminDbContext>("admin-db");
+builder.Services.AddRabbitMQ(builder.Configuration);
+builder.Services.AddHostedService<RabbitMQConsumerService>();
 builder.Services.AddScoped<IInventoryRepository, InventoryRepository>();
 builder.Services.AddScoped<IInventoryService, InventoryService>();
 builder.Services.AddScoped<IReportService, ReportService>();

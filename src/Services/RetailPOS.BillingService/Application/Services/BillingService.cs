@@ -6,6 +6,8 @@ using RetailPOS.Shared.Common;
 using RetailPOS.Shared.Constants;
 using RetailPOS.Shared.Enums;
 using RetailPOS.Shared.Exceptions;
+using RetailPOS.Shared.Messaging.Events;
+using RetailPOS.Shared.Messaging.RabbitMq;
 
 namespace RetailPOS.BillingService.Application.Services;
 
@@ -14,7 +16,8 @@ public class BillingService(
     IProductLookupClient productLookupClient,
     IInventoryClient inventoryClient,
     IBillNumberService billNumberService,
-    IReceiptBuilder receiptBuilder) : IBillingService
+    IReceiptBuilder receiptBuilder,
+    IRabbitMQPublisher publisher) : IBillingService
 {
     public async Task<BillDto> CreateBillAsync(int storeId, int cashierId, int shiftId, CancellationToken cancellationToken = default)
     {
@@ -118,16 +121,30 @@ public class BillingService(
         // Unknown values fall back to cash to keep the API tolerant of client casing
         // issues while still persisting a valid enum.
         var mode = Enum.TryParse<PaymentMode>(dto.PaymentMode, true, out var parsedMode) ? parsedMode : PaymentMode.Cash;
-        bill.AddPayment(new Payment
+        var payment = new Payment
         {
             PaymentMode = mode,
             Amount = dto.Amount,
             ReferenceNo = dto.ReferenceNo,
             CashReceived = dto.CashReceived,
             ChangeReturned = dto.CashReceived.HasValue ? dto.CashReceived.Value - dto.Amount : null
-        });
+        };
+        bill.AddPayment(payment);
 
         await repository.SaveChangesAsync(cancellationToken);
+        if (bill.Status == BillStatus.PaymentCompleted)
+        {
+            publisher.Publish(
+                "retailpos.events",
+                "billing.payment.completed",
+                new PaymentCompletedEvent
+                {
+                    PaymentId = payment.PaymentId,
+                    BillId = bill.BillId,
+                    PaidAmount = payment.Amount,
+                    PaymentMethod = payment.PaymentMode.ToString()
+                });
+        }
         return MapBill(bill);
     }
 
@@ -146,6 +163,18 @@ public class BillingService(
         // until then the reserved bucket acts as the protection against overselling.
         await inventoryClient.DeductStockAsync(bill.StoreId, bill.Items.Select(x => new StockMovementDto(x.ProductId, x.Qty)).ToArray(), cancellationToken);
         await repository.SaveChangesAsync(cancellationToken);
+        publisher.Publish(
+            "retailpos.events",
+            "billing.bill.created",
+            new BillCreatedEvent
+            {
+                BillId = bill.BillId,
+                StoreId = bill.StoreId,
+                CashierUserId = bill.CashierUserId,
+                BillNumber = bill.BillNumber,
+                TotalAmount = bill.NetAmount,
+                Items = bill.Items.Select(x => new BillCreatedEvent.BillLineItem(x.ProductId, x.Qty)).ToArray()
+            });
         return receiptBuilder.Build(bill);
     }
 
