@@ -1,63 +1,26 @@
-# Retail POS Billing & Store Management System
+# Retail POS: Microservices & Store Management System
 
-This repository follows the PRD, HLD, and LLD you provided:
+A distributed Point of Sale (POS) ecosystem built with **.NET 10**, **Angular**, and **RabbitMQ**. This project demonstrates a scalable microservices architecture, implementing an API Gateway, Event-Driven synchronization, and Domain-Driven Design (DDD) principles.
 
-- Angular SPA in [`retail-pos-app`](/c:/Users/pushp/OneDrive/Desktop/RetailPOS/retail-pos-app)
-- Ocelot gateway in [`src/Gateway/RetailPOS.Gateway`](/c:/Users/pushp/OneDrive/Desktop/RetailPOS/src/Gateway/RetailPOS.Gateway)
-- Four microservices in [`src/Services`](/c:/Users/pushp/OneDrive/Desktop/RetailPOS/src/Services)
-- Shared contracts and middleware in [`src/Shared/RetailPOS.Shared`](/c:/Users/pushp/OneDrive/Desktop/RetailPOS/src/Shared/RetailPOS.Shared)
-- NUnit test projects in [`tests`](/c:/Users/pushp/OneDrive/Desktop/RetailPOS/tests)
+## 🏗 Architecture Overview
 
-## Current Scope
+The system is decomposed into specialized services to ensure independent scalability and data sovereignty:
 
-The repo currently includes:
+* **API Gateway (Ocelot):** Centralized entry point for request routing, JWT validation, and Correlation ID propagation for distributed tracing.
+* **Auth Service:** Manages Identity, RBAC, store assignments, and secure sessions using Refresh Tokens and RSA-signed JWTs.
+* **Catalog Service:** Handles product lifecycles, category hierarchies, and price history foundations.
+* **Billing Service:** The core transactional engine managing bill aggregates, multi-modal payments, and receipt generation.
+* **Admin Service:** Manages back-office operations, including inventory reservations, automated stock deductions, and low-stock alerts.
+* **Angular SPA:** A responsive dashboard for real-time billing and store management.
 
-- Gateway routing, JWT validation, and correlation ID middleware
-- Auth service with users, roles, stores, refresh tokens, and shifts
-- Catalog service with product, category, tax, promotion, and price history foundations
-- Billing service with bill aggregate, payments, finalization, returns, and receipt generation
-- Admin service with inventory reservation/deduction, low-stock alerts, and dashboard/report stubs
-- Angular app shell with login, billing, and dashboard starter screens
+---
 
-## Database Work You Should Run Locally
+## 📩 RabbitMQ Integration & Infrastructure
 
-You said you want to handle database tasks yourself, so here are the exact steps:
+The system uses a shared messaging infrastructure to ensure reliable, asynchronous communication between services. Each service utilizes a strongly typed `RabbitMQSettings` configuration (in `src/Shared/RetailPOS.Shared`) to bind to a unified exchange.
 
-1. Create four SQL Server databases in SQL Server 2022 / SSMS:
-   - `POS_AuthDB`
-   - `POS_CatalogDB`
-   - `POS_BillingDB`
-   - `POS_AdminDB`
-2. Generate RSA keys and place them in each service/gateway `keys/` folder:
-   - `private.pem` only in Auth service
-   - `public.pem` in gateway and all services
-3. Restore NuGet packages:
-   - `dotnet restore RetailPOS.slnx`
-4. Create EF Core migrations per service:
-   - `dotnet ef migrations add InitialAuthSchema --project src/Services/RetailPOS.AuthService`
-   - `dotnet ef migrations add InitialCatalogSchema --project src/Services/RetailPOS.CatalogService`
-   - `dotnet ef migrations add InitialBillingSchema --project src/Services/RetailPOS.BillingService`
-   - `dotnet ef migrations add InitialAdminSchema --project src/Services/RetailPOS.AdminService`
-5. Apply them:
-   - `dotnet ef database update --project src/Services/RetailPOS.AuthService`
-   - `dotnet ef database update --project src/Services/RetailPOS.CatalogService`
-   - `dotnet ef database update --project src/Services/RetailPOS.BillingService`
-   - `dotnet ef database update --project src/Services/RetailPOS.AdminService`
-
-## Run Order
-
-Start these in separate terminals:
-
-1. `dotnet run --project src/Services/RetailPOS.AuthService`
-2. `dotnet run --project src/Services/RetailPOS.CatalogService`
-3. `dotnet run --project src/Services/RetailPOS.BillingService`
-4. `dotnet run --project src/Services/RetailPOS.AdminService`
-5. `dotnet run --project src/Gateway/RetailPOS.Gateway`
-6. In the frontend: `npm install` then `npm start`
-
-## RabbitMQ configuration
-
-All services now read a shared `RabbitMQ` section that supplies the broker host, credentials, and exchange name so the shared helpers can reuse a single connection manager. Each `appsettings.json` now contains:
+### Configuration
+Every service calls `builder.Services.AddRabbitMQ(builder.Configuration)` to register a shared `IRabbitMQConnectionManager` and `IRabbitMQPublisher`.
 
 ```json
 {
@@ -71,34 +34,50 @@ All services now read a shared `RabbitMQ` section that supplies the broker host,
 }
 ```
 
-`RabbitMQSettings` (in `src/Shared/RetailPOS.Shared/Messaging/RabbitMQ/RabbitMQSettings.cs`) mirrors that section, and every service calls `builder.Services.AddRabbitMQ(builder.Configuration)` so the section is bound via `IOptions<RabbitMQSettings>` before the shared `IRabbitMQConnectionManager`/`IRabbitMQPublisher` are registered. Consumers obtain the same strongly typed settings through dependency injection.
+### Event Flow Visualization
+The following flow illustrates how a transaction in the Billing domain triggers downstream actions in Inventory and Catalog:
 
-## Event flow after RabbitMQ integration
+1.  **Billing Service**
+    * Publishes `BillCreatedEvent` (line items + totals).
+    * **Routing key:** `billing.bill.created`
+2.  **Admin Service (`RabbitMQConsumerService`)**
+    * Consumes from `admin.inventory.queue`.
+    * Calls `InventoryService.DeductStockAsync` based on event data.
+    * If stock falls below reorder levels, it publishes a `LowStockTriggeredEvent`.
+    * **Routing key:** `inventory.low-stock.triggered`
+3.  **Catalog Service (`LowStockRabbitMQConsumerService`)**
+    * Consumes from `catalog.lowstock.queue`.
+    * Updates product metadata (`IsLowStockAlerted`) via `LowStockService` for real-time UI updates.
 
-Visualized from billing through admin to catalog:
+---
 
+## 🛠 Local Setup & Execution
+
+### 1. Database Initialization
+The system follows a **Database-per-Service** pattern. Create four SQL Server 2022 databases: `POS_AuthDB`, `POS_CatalogDB`, `POS_BillingDB`, and `POS_AdminDB`.
+
+Apply EF Core migrations for each service:
+```bash
+dotnet ef database update --project src/Services/RetailPOS.AuthService
+dotnet ef database update --project src/Services/RetailPOS.CatalogService
+dotnet ef database update --project src/Services/RetailPOS.BillingService
+dotnet ef database update --project src/Services/RetailPOS.AdminService
 ```
-Billing Service
-  └─ Publish `BillCreatedEvent` (line items + totals)
-        • Exchange: `retailpos.events`
-        • Routing key: `billing.bill.created`
-        • Queue: `admin.inventory.queue`
 
-Admin Service (RabbitMQConsumerService)
-  └─ Consumes `admin.inventory.queue`
-        • Deserializes `BillCreatedEvent`
-        • Calls `InventoryService.DeductStockAsync`
-        • If quantities drop below reorder levels, optionally publish `LowStockTriggeredEvent` on the same exchange/routing key `inventory.low-stock.triggered`
+### 2. Security Setup
+The services require **RSA Asymmetric Keys** for secure communication:
+* Place `private.pem` strictly in the `keys/` folder of the **Auth Service**.
+* Place `public.pem` in the `keys/` folder of the **Gateway** and **all other services**.
 
-Catalog Service (LowStockRabbitMQConsumerService)
-  └─ Queue: `catalog.lowstock.queue` bound to `retailpos.events` / `inventory.low-stock.triggered`
-        • Deserializes `LowStockTriggeredEvent`
-        • Updates Product metadata (`IsLowStockAlerted`, etc.) via `LowStockService`
-```
+### 3. Run Order
+Open separate terminals and execute the following:
+1.  **Microservices:** Run Auth, Catalog, Billing, and Admin projects.
+2.  **Gateway:** `dotnet run --project src/Gateway/RetailPOS.Gateway`
+3.  **Frontend:** `npm install` and `npm start` inside `retail-pos-app`.
 
-Each consumer/service shares the same RabbitMQ settings and exchanges so the routing, queue declarations, and publishers stay consistent across the flow.
+---
 
-## Important Notes
-
-- The machine here has `.NET 10 SDK`, so the solution is scaffolded on `net10.0` even though the design targets .NET 8. If you want, I can do a cleanup pass next to downgrade every project to `net8.0` after you confirm the .NET 8 SDK is installed on your PC.
-- Some report and dashboard endpoints are intentionally lightweight placeholders right now. The service boundaries and contracts are in place, and we can deepen each module in the next iteration.
+## 🧪 Testing & Notes
+* **Testing:** Comprehensive NUnit test projects are located in the `tests/` directory.
+* **SDK Version:** This solution is scaffolded on **.NET 10**. If your environment requires .NET 8, the project is designed for an easy downgrade pass.
+* **Extensibility:** Reporting and Dashboard endpoints are currently lightweight placeholders to demonstrate architectural boundaries; logic can be deepened within each module.
